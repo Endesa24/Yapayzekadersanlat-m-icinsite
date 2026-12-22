@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yapay zekâ dedektifleri</title>
+<meta name="claude:search" content="Ders için hazırlanmış bir sohbet simülasyonu. Öğrenci ZEKO adlı yapay zekâ asistanına soru sorar, aldığı bilgileri kaynak ve mantık açısından sınar, doğru bulduklarından bir çıkarım cümlesi kurar ve dedektif raporu oluşturur. Açık ve koyu temalı, dedektif dosyası görünümünde, adım adım ilerleyen bir öğrenme oyunu. Chatbot, bilgi doğrulama ve sorgulama etkinliği olarak da düşünülebilir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Nunito:wght@400;600;800&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Düzen: üstte adım şeridi ve süre; 1-3. adımda sohbet + kanıt çantası, 4-6. adımda tek sütun dosya masası. */
+  --paper:#EEF2F7; --card:#FFFFFF; --ink:#14243A; --muted:#566A84; --line:#D3DBE6;
+  --bot:#0E7A85; --on-bot:#FFFFFF; --bot-soft:#DCF0F2;
+  --hi:#FFC93C; --on-hi:#14243A;
+  --ok:#1B7F4B; --ok-soft:#DDF3E6; --no:#C23A2F; --no-soft:#FBE3E0; --maybe:#9A5B00; --maybe-soft:#FFEDCC;
+  --shadow:0 1px 2px rgba(20,36,58,.08),0 8px 24px rgba(20,36,58,.06);
+  --f-display:"Rubik",system-ui,sans-serif; --f-body:"Nunito",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0D1623; --card:#152238; --ink:#E7EEF8; --muted:#9DB0C8; --line:#2A3B57;
+    --bot:#43C6D1; --on-bot:#0D1623; --bot-soft:#12404A;
+    --hi:#FFC93C; --on-hi:#14243A;
+    --ok:#52D08A; --ok-soft:#133A29; --no:#FF8378; --no-soft:#4A1E1B; --maybe:#FFB84D; --maybe-soft:#4A3510;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0D1623; --card:#152238; --ink:#E7EEF8; --muted:#9DB0C8; --line:#2A3B57;
+  --bot:#43C6D1; --on-bot:#0D1623; --bot-soft:#12404A;
+  --hi:#FFC93C; --on-hi:#14243A;
+  --ok:#52D08A; --ok-soft:#133A29; --no:#FF8378; --no-soft:#4A1E1B; --maybe:#FFB84D; --maybe-soft:#4A3510;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--f-body)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+.mono,.tag{font-family:var(--f-mono)}
+.tag{font-weight:600;font-size:11px;letter-spacing:.08em;color:var(--muted);margin:0}
+.fine{font-size:13px;color:var(--muted);margin:0;max-width:62ch}
+.lbl{font:600 11px/1 var(--f-mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+
+#app{height:100%;display:flex;flex-direction:column}
+#view{flex:1;min-height:0;overflow:hidden}
+.scroll{height:100%;overflow-y:auto;padding:20px 16px 56px}
+
+/* Üst şerit */
+.top{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.brand h1{font-size:18px;font-weight:700;line-height:1.15}
+.steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;justify-content:center;flex-wrap:wrap}
+.steps li{display:flex;align-items:center;gap:6px;padding:3px 12px 3px 3px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:14px;color:var(--muted);white-space:nowrap}
+.steps .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--f-mono);background:var(--paper)}
+.steps li.cur{background:var(--hi);color:var(--on-hi);border-color:var(--hi)}
+.steps li.cur .n{background:var(--on-hi);color:var(--hi)}
+.steps li.done{color:var(--ink)}
+.steps li.done .n{background:var(--ok);color:var(--paper)}
+.timer{font:600 22px/1.1 var(--f-mono);font-variant-numeric:tabular-nums;padding:5px 12px;border:2px solid var(--ink);border-radius:10px;text-align:center}
+.timer small{display:block;font-size:10px;letter-spacing:.1em;color:var(--muted);font-weight:600}
+.timer.low{border-color:var(--maybe);color:var(--maybe)}
+.timer.over{border-color:var(--no);color:var(--no)}
+
+/* Başlangıç */
+.start{max-width:980px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+.start h2{font-size:32px;line-height:1.15;font-weight:700;margin:8px 0 18px}
+.mission{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px;counter-reset:m}
+.mission li{display:grid;grid-template-columns:32px 1fr;gap:12px;align-items:start;counter-increment:m}
+.mission li::before{content:counter(m);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--hi);color:var(--on-hi);font:700 15px var(--f-display)}
+.startform{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+.startform label{font-weight:800}
+.startform input{padding:12px 14px;border:2px solid var(--line);border-radius:10px;background:var(--paper);font-size:17px}
+.startform input:focus{border-color:var(--ink);outline:none}
+.primary{background:var(--ink);color:var(--paper);border:0;border-radius:12px;padding:12px 20px;font-weight:800;font-size:16px}
+.primary:hover:not(:disabled){filter:brightness(1.15)}
+.primary:disabled{opacity:.4}
+.ghost{background:transparent;border:2px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:600;font-size:14px}
+.ghost:hover:not(:disabled){border-color:var(--ink)}
+.preview{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px;box-shadow:var(--shadow)}
+
+/* Sohbet */
+.chatview{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:16px}
+.chat{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.msgs{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:10px;align-items:flex-end;max-width:100%}
+.row.me{justify-content:flex-end}
+.av{flex:none;width:36px;height:36px}
+.bub{max-width:min(78%,640px);padding:10px 14px;border-radius:4px 16px 16px 16px;background:var(--bot-soft);font-size:17px;line-height:1.45}
+.row.me .bub{background:var(--hi);color:var(--on-hi);border-radius:16px 4px 16px 16px;font-weight:600}
+.bub.ans{border-left:5px solid var(--bot);display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--bot);box-shadow:var(--shadow)}
+.bub.ans p{margin:0}
+.src{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.src b{font-weight:800}
+.addbtn{justify-self:start;background:var(--bot);color:var(--on-bot);border:0;border-radius:10px;padding:7px 14px;font-weight:800;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+.addbtn[aria-pressed="true"]{background:transparent;color:var(--ink);border:2px solid var(--ok)}
+.typing{display:inline-flex;gap:5px;padding:6px 2px}
+.typing i{width:8px;height:8px;border-radius:50%;background:var(--bot);display:block}
+@media (prefers-reduced-motion:no-preference){
+  .typing i{animation:bob 1s infinite ease-in-out}
+  .typing i:nth-child(2){animation-delay:.15s}
+  .typing i:nth-child(3){animation-delay:.3s}
+  @keyframes bob{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+  .row.enter{animation:pop .25s ease-out}
+  @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
+.composer{border-top:1px solid var(--line);padding:14px;max-height:48%;overflow-y:auto;display:grid;gap:10px}
+.composer[inert]{opacity:.55}
+.scen{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.scen button{display:grid;gap:4px;text-align:left;padding:12px;background:var(--paper);border:2px solid var(--line);border-radius:12px}
+.scen button:hover{border-color:var(--ink)}
+.scen svg{width:44px;height:44px;color:var(--bot)}
+.scen b{font:700 16px var(--f-display)}
+.scen span{font-size:13px;color:var(--muted);line-height:1.35}
+.opts{display:grid;gap:8px}
+.opts button{text-align:left;padding:12px 14px;background:var(--paper);border:2px solid var(--line);border-radius:12px;font-weight:600;font-size:16px}
+.opts button:hover{border-color:var(--ink)}
+.qhead{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:7px 16px;border:2px solid var(--line);border-radius:999px;background:var(--paper);font-weight:800}
+.chip[aria-pressed="true"]{background:var(--hi);color:var(--on-hi);border-color:var(--ink)}
+.chip:disabled{opacity:.4;text-decoration:line-through}
+.qlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px}
+.qbtn{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;text-align:left;padding:10px 12px;background:var(--paper);border:2px solid var(--line);border-radius:12px;position:relative}
+.qbtn:hover:not(:disabled){border-color:var(--ink);background:var(--hi);color:var(--on-hi)}
+.qbtn .w{font:600 12px var(--f-mono);letter-spacing:.04em;background:var(--ink);color:var(--paper);padding:3px 8px;border-radius:6px;white-space:nowrap}
+.qbtn .t{font-weight:600;font-size:15px;line-height:1.35}
+.qbtn .d{grid-column:2;font:600 11px var(--f-mono);color:var(--muted);letter-spacing:.06em}
+.qbtn:disabled{opacity:.5}
+.qhelp{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.err{color:var(--no);font-weight:700;font-size:14px}
+
+/* Kanıt çantası */
+.bag{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto;box-shadow:var(--shadow)}
+.bag-toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:none;border:0;padding:0;font:700 17px var(--f-display);text-align:left;pointer-events:none}
+.bag-toggle .cnt{font:600 14px var(--f-mono);background:var(--hi);color:var(--on-hi);padding:2px 10px;border-radius:999px}
+.fileinfo{display:grid;gap:8px;margin:0}
+.fileinfo div{display:grid;gap:2px}
+.fileinfo dt{font:600 11px/1 var(--f-mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.fileinfo dd{margin:0;font-weight:600}
+.slots{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.slot{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;min-height:64px;font-size:14px;color:var(--muted);display:grid;gap:4px;align-content:center}
+.slot.full{border:2px solid var(--ok);border-style:solid;color:var(--ink);background:var(--ok-soft)}
+.slot .top2{display:flex;justify-content:space-between;gap:8px;font:600 11px var(--f-mono);letter-spacing:.06em;color:var(--muted)}
+.slot p{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slot button{background:none;border:0;padding:0;font:600 12px var(--f-body);text-decoration:underline;color:var(--muted)}
+.bagnote{font-size:13px;color:var(--maybe);font-weight:700;min-height:20px;margin:0}
+.bag-body{display:grid;gap:12px}
+
+/* Dosya masası */
+.desk{max-width:880px;margin:0 auto;display:grid;gap:16px}
+.zeko{display:flex;gap:12px;align-items:flex-end}
+.zeko .bub{max-width:640px}
+.qs3{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0;padding:0;list-style:none}
+.qs3 li{padding:4px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px}
+.case{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:14px;box-shadow:var(--shadow)}
+.case.ok{border-left-color:var(--ok)} .case.no{border-left-color:var(--no)}
+.chead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chead .k{font:600 13px var(--f-mono);letter-spacing:.08em;background:var(--ink);color:var(--paper);padding:3px 10px;border-radius:6px}
+.claim{margin:0;font-size:18px;font-weight:600;line-height:1.45}
+.q{display:grid;gap:8px;padding-top:12px;border-top:1px dashed var(--line)}
+.q h3{font-size:16px;font-weight:700;display:flex;gap:10px;align-items:center}
+.q h3 .num{width:26px;height:26px;border-radius:50%;background:var(--hi);color:var(--on-hi);display:grid;place-items:center;font:700 14px var(--f-display);flex:none}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{padding:8px 14px;border:2px solid var(--line);border-radius:999px;background:var(--paper);font-weight:600}
+.seg button.on{border-color:var(--ink);background:var(--hi);color:var(--on-hi);font-weight:800}
+.seg button:disabled:not(.on){opacity:.5}
+.second{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper);display:grid;gap:4px}
+.second p{margin:0}
+.stamps{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.stampbtn{font:700 15px var(--f-mono);letter-spacing:.06em;padding:10px 16px;border:3px solid currentColor;border-radius:10px;background:transparent;transform:rotate(-1.5deg)}
+.stampbtn.ok{color:var(--ok)} .stampbtn.no{color:var(--no)} .stampbtn.maybe{color:var(--maybe)}
+.stampbtn:disabled{opacity:.35}
+.stampbtn:hover:not(:disabled){background:var(--paper)}
+.stampbig{display:inline-block;font:700 17px var(--f-mono);letter-spacing:.06em;border:3px solid currentColor;border-radius:10px;padding:6px 14px;transform:rotate(-3deg)}
+.stampbig.ok{color:var(--ok)} .stampbig.no{color:var(--no)} .stampbig.maybe{color:var(--maybe)}
+.result{display:grid;gap:8px;border-radius:12px;padding:12px 14px}
+.result.good{background:var(--ok-soft)} .result.bad{background:var(--no-soft)}
+.result p{margin:0}
+.result .stampwrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.deskfoot{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.help{font-size:14px;color:var(--muted);margin:0}
+.base{display:grid;gap:8px}
+.base button{text-align:left;display:grid;gap:2px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card)}
+.base button[aria-checked="true"]{border-color:var(--ink);background:var(--hi);color:var(--on-hi)}
+.sentence{font:500 24px/1.7 var(--f-display);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.slotw{background:linear-gradient(transparent 55%,var(--hi) 55%);padding:0 4px;font-weight:700}
+.slotw.empty{background:none;border-bottom:2px dashed var(--muted);color:var(--muted);font-weight:500}
+.group{display:grid;gap:8px}
+.group h3{font-size:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;box-shadow:var(--shadow)}
+
+/* Rapor */
+.paper{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;display:grid;gap:16px;box-shadow:var(--shadow)}
+.rhead{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.rhead h2{font-size:28px;margin-top:6px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0}
+.meta div{display:grid;gap:2px}
+.meta dt{font:600 11px/1 var(--f-mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.meta dd{margin:0;font-weight:700}
+.paper h3{font-size:17px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.paper ol{margin:0;padding-left:22px;display:grid;gap:4px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:15px}
+th{font:600 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:2px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:800;font-size:13px}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.no{background:var(--no-soft);color:var(--no)} .pill.maybe{background:var(--maybe-soft);color:var(--maybe)} .pill.n{background:var(--paper);color:var(--muted)}
+.concl{font:500 24px/1.6 var(--f-display);margin:0}
+.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.copybox{width:100%;min-height:150px;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--paper);font:500 13px/1.5 var(--f-mono)}
+.confirm{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700}
+
+.toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:min(520px,calc(100% - 32px));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;box-shadow:var(--shadow);z-index:10}
+.toast[hidden]{display:none}
+
+@media (max-width:900px){
+  .top{grid-template-columns:1fr auto;gap:8px 12px}
+  .brand{grid-area:1/1}
+  .timer{grid-area:1/2;font-size:18px;padding:3px 10px}
+  .steps{grid-area:2/1/3/3;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}
+  .toast{top:112px}
+  .steps li:not(.cur) .lbl{display:none}
+  .steps li:not(.cur){padding-right:3px}
+  .start{grid-template-columns:1fr}
+  .start h2{font-size:26px}
+  .chatview{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding:10px;gap:10px}
+  .bag{order:-1;padding:10px 12px;overflow:visible}
+  .bag-toggle{pointer-events:auto}
+  .bag:not(.open) .bag-body{display:none}
+  .bub{max-width:88%}
+  .composer{max-height:52%}
+  .sentence,.concl{font-size:20px}
+  .rhead h2{font-size:24px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><p class="tag">DOSYA NO. BTY-5.1.4</p><h1>Yapay zekâ dedektifleri</h1></div>
+    <ol id="stepper" class="steps" aria-label="Adımlar"></ol>
+    <div id="timer" class="timer" role="timer" aria-live="off"></div>
+  </header>
+  <main id="view"></main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- Veri ---------- */
+const TOTAL = 11 * 60;
+const WORDS = ['Neden','Nasıl','Ne zaman','Ne için','Kim','Ne olur'];
+const VERD = { dogru:'Doğru', yanlis:'Yanlış', belirsiz:'Emin değiliz' };
+const VCLS = { dogru:'ok', yanlis:'no', belirsiz:'maybe' };
+const STEPS = [['Merak',1],['Soru',2],['Bilgi',3],['Doğrulama',4],['Çıkarım',5],['Rapor',6]];
+const STEP_MIN = {1:1,2:2,3:3,4:3,5:2,6:0};
+const NONE = { src:'Kütüphane taraması', t:'Bu bilgiyi destekleyen ya da çürüten başka bir kaynak bulunamadı.', rel:'yok' };
+const A = (t, src, sec, truth, fix) => ({ t, src, sec, truth, fix: fix || '' });
+
+const SCEN = {
+  sup: {
+    name:'Robot süpürge', desc:'Robot süpürge odadaki sandalyeye çarpmadan temizliyor.',
+    merak:['engelleri nasıl fark ettiğini','şarjı bitince ne yaptığını','ne amaçla yapıldığını'],
+    ex:{'Neden':'Robot süpürge neden sandalyeye çarpmıyor?','Nasıl':'Robot süpürge evin planını nasıl biliyor?','Ne zaman':'Robot süpürge ne zaman şarja gidiyor?','Ne için':'Robot süpürge ne için yapıldı?','Kim':'Robot süpürgeyi ilk kim icat etti?','Ne olur':'Robot süpürge bir yere sıkışırsa ne olur?'},
+    pos:['temizlik gibi işleri bizim yerimize yapıp zaman kazandırır','engelleri algılayıp çevresine uyum sağlayabilir','bataryası bitmeden kendi kendine şarja dönebilir'],
+    cau:['robotun sıkışıp yanlış çalışabileceğine','evimizle ilgili verilerin korunmasına','ürün reklamlarına hemen inanmamaya'],
+    ans:{
+      'Neden':A('Çünkü robot süpürgenin üzerinde sensörler var. Sensörler önündeki engelleri algılar, yazılım da robotun yönünü değiştirir.','Bilişim ders kitabı',{src:'Teknoloji ansiklopedisi',t:'Robot süpürgeler, sensörlerle engelleri algılar ve rotalarını buna göre değiştirir.',rel:'ayni'},'dogru'),
+      'Nasıl':A('Robot süpürge evin planını fabrikada öğrenir. Bu yüzden hiçbir sensöre ihtiyacı yoktur.','Reklam broşürü',{src:'Bilişim ders kitabı',t:'Robot süpürge evin planını önceden bilmez. Sensörlerle çevresini algılar, bazı modeller evin haritasını da çıkarır.',rel:'farkli'},'yanlis','Robot süpürge evin planını önceden bilmez; sensörlerle çevresini algılar.'),
+      'Ne zaman':A('Birçok robot süpürge, bataryası azalınca kendiliğinden şarj istasyonuna geri döner.','Bir arkadaşım söyledi',{src:'Ürün kullanım kılavuzu',t:'Batarya seviyesi düşünce cihaz şarj istasyonunu arar ve şarja geçer.',rel:'ayni'},'dogru'),
+      'Ne için':A('Robot süpürge, evdeki konuşmaları kaydedip başkalarına göndermek için yapılmıştır.','Sosyal medya paylaşımı',{src:'Bilişim ders kitabı',t:'Robot süpürgelerin amacı yerleri temizleyerek insanlara zaman kazandırmaktır.',rel:'farkli'},'yanlis','Robot süpürge, yerleri temizleyip insanlara zaman kazandırmak için yapılmıştır.'),
+      'Kim':A('Robot süpürgeyi ilk kez bir mühendis, köpeğinin tüylerini toplamak için icat etti.','Forum yazısı',NONE,'belirsiz'),
+      'Ne olur':A('Robot süpürge bir yere sıkışırsa genellikle durur ve ses ya da bildirimle uyarı verir.','Teknoloji dergisi',{src:'Ürün kullanım kılavuzu',t:'Cihaz sıkıştığında çalışmayı durdurup kullanıcıyı uyarır.',rel:'ayni'},'dogru')
+    }
+  },
+  ses: {
+    name:'Sesli asistan', desc:'Bir sesli asistana “Yarın hava nasıl olacak?” diye soruyorsun ve sana cevap veriyor.',
+    merak:['konuşmamı nasıl anladığını','cevapları nereden bulduğunu','yanlış anlayıp anlamadığını'],
+    ex:{'Neden':'Sesli asistan neden cevap verebiliyor?','Nasıl':'Sesli asistan beni nasıl anlıyor?','Ne zaman':'Sesli asistan ne zaman en çok kullanılıyor?','Ne için':'Sesli asistan ne için kullanılır?','Kim':'Sesli asistanı kim kullanabilir?','Ne olur':'Sesli asistan beni yanlış anlarsa ne olur?'},
+    pos:['sesle komut vererek işleri kolaylaştırır','konuşmamızı yazıya çevirip anlayabilir','hava durumu gibi bilgilere hızlıca ulaşmamızı sağlar'],
+    cau:['sesli asistanın bizi yanlış anlayabileceğine','şifre ve adres gibi kişisel bilgileri söylememeye','cevapları başka kaynaklarla da kontrol etmeye'],
+    ans:{
+      'Neden':A('Sesli asistan cevap verebilir çünkü her sorunun cevabı cihazın içine önceden tek tek yazılmıştır. İnternete hiç bağlanmaz.','Tanıtım videosu yorumu',{src:'Bilişim ders kitabı',t:'Sesli asistanlar sorulara cevap bulmak için çoğunlukla internete bağlanır ve çok miktarda veriden öğrenen yazılımlar kullanır.',rel:'farkli'},'yanlis','Sesli asistanlar çoğunlukla internete bağlanır ve çok miktarda veriden öğrenen yazılımlarla cevap bulur.'),
+      'Nasıl':A('Sesli asistan önce konuşmanı yazıya çevirir, sonra ne istediğini anlamaya çalışıp cevap hazırlar.','Bilişim ders kitabı',{src:'Teknoloji ansiklopedisi',t:'Ses tanıma yazılımı konuşmayı yazıya çevirir, ardından istek analiz edilip cevap üretilir.',rel:'ayni'},'dogru'),
+      'Ne zaman':A('Bir kullanıcıya göre sesli asistanlar en çok sabah saatlerinde kullanılıyor.','Kullanıcı yorumu',NONE,'belirsiz'),
+      'Ne için':A('Sesli asistan, elimiz meşgulken hava durumu, alarm ya da hatırlatıcı gibi işleri sesle yapmamıza yardım eder.','Sosyal medya paylaşımı',{src:'Bilişim ders kitabı',t:'Sesli asistanlar hava durumu, alarm ve hatırlatıcı gibi işleri sesle yapmayı kolaylaştırır.',rel:'ayni'},'dogru'),
+      'Kim':A('Evdeki herkes sesli asistanla konuşabilir, ama şifre ve adres gibi kişisel bilgileri ona söylememek gerekir.','Bilgi güvenliği rehberi',{src:'Bilişim ders kitabı',t:'Kişisel bilgiler (şifre, adres, telefon) yapay zekâ uygulamalarına gereksiz yere verilmemelidir.',rel:'ayni'},'dogru'),
+      'Ne olur':A('Sesli asistan her kelimeyi her zaman doğru anlar. Yanlış anlaması mümkün değildir.','Reklam videosu',{src:'Teknoloji dergisi',t:'Gürültü, uzaklık ve farklı konuşma biçimleri sesli asistanın yanlış anlamasına yol açabilir.',rel:'farkli'},'yanlis','Sesli asistan bazen yanlış anlayabilir; bu yüzden cevabı kontrol etmek gerekir.')
+    }
+  },
+  yuz: {
+    name:'Telefonda yüz tanıma', desc:'Telefonunun kilidi, yüzüne bakınca açılıyor.',
+    merak:['yüzümü nasıl tanıdığını','karanlıkta çalışıp çalışmadığını','telefonu kimlerin açabildiğini'],
+    ex:{'Neden':'Telefon yüzümü neden tanıyabiliyor?','Nasıl':'Telefon yüzümü nasıl tanıyor?','Ne zaman':'Yüz tanıma ne zaman çalışmaz?','Ne için':'Yüz tanıma ne için kullanılır?','Kim':'Telefonu kim yüzüyle açabilir?','Ne olur':'Telefon yüzümü tanıyamazsa ne olur?'},
+    pos:['telefonumuzu daha güvenli açmamıza yardımcı olabilir','yüzümüzü ölçüp kayıtlı bilgiyle karşılaştırabilir','şifre yazmadan hızlıca giriş yapmamızı sağlar'],
+    cau:['yüz verimizin korunmasına','tanıma sisteminin bazen hata yapabileceğine','telefonu tanımadığımız kişilere vermemeye'],
+    ans:{
+      'Neden':A('Telefon, kamerayla yüzünün ölçülebilir özelliklerini (göz, burun ve çene arasındaki uzaklıklar gibi) alır ve kayıtlı bilgiyle karşılaştırır.','Bilişim ders kitabı',{src:'Teknoloji ansiklopedisi',t:'Yüz tanıma, yüzün ölçülebilir özelliklerini kayıtlı bilgiyle karşılaştırarak çalışır.',rel:'ayni'},'dogru'),
+      'Nasıl':A('Telefon yüzünü tanımak için internetteki herkesin fotoğrafına bakar.','Sosyal medya paylaşımı',{src:'Bilişim ders kitabı',t:'Telefon kilidi genellikle telefona kaydedilen yüz bilgisini kullanır. İnternetteki fotoğraflara bakmaz.',rel:'farkli'},'yanlis','Telefon kilidi genellikle telefona kaydedilen yüz bilgisini kullanır.'),
+      'Ne zaman':A('Yüz tanıma yalnızca gün ışığında çalışır. Karanlıkta hiçbir telefonda çalışmaz.','Bir arkadaşım söyledi',{src:'Teknoloji dergisi',t:'Bazı telefonlar kızılötesi ışıkla karanlıkta da yüzü tanıyabilir. Bazı modeller ise az ışıkta zorlanabilir.',rel:'farkli'},'yanlis','Bazı telefonlar karanlıkta da çalışabilir, bazıları ise az ışıkta zorlanabilir. “Hiçbir telefonda çalışmaz” doğru değildir.'),
+      'Ne için':A('Yüzle kilit açma, telefonu başkalarının açmasını zorlaştırarak bilgilerimizi korumaya yardımcı olur.','Teknoloji dergisi',{src:'Bilişim ders kitabı',t:'Yüzle kilit açma, cihazdaki kişisel bilgilerin korunmasına yardımcı olan bir güvenlik yöntemidir.',rel:'ayni'},'dogru'),
+      'Kim':A('Yüzünü telefona kaydeden kişi kilidi açabilir. Yüzü kayıtlı olmayan birinin açması beklenmez.','Ürün kullanım kılavuzu',{src:'Bilişim ders kitabı',t:'Yüzle kilit açma, yalnızca kayıtlı yüzleri tanıyacak şekilde tasarlanır.',rel:'ayni'},'dogru'),
+      'Ne olur':A('Bir forum yazısına göre telefon yüzünü tanıyamazsa her seferinde 5 dakika kilitleniyor.','Forum yazısı',NONE,'belirsiz')
+    }
+  },
+  vid: {
+    name:'Video öneri sistemi', desc:'Video uygulaması, senin sevebileceğin videoları sana öneriyor.',
+    merak:['neden bu videoları önerdiğini','beni nasıl tanıdığını','hep benzer videoları gösterip göstermediğini'],
+    ex:{'Neden':'Uygulama bana neden bu videoyu önerdi?','Nasıl':'Öneri sistemi nasıl çalışıyor?','Ne zaman':'Öneri sistemi ne zaman beni tanımaya başlar?','Ne için':'Video uygulaması öneri sistemini ne için kullanıyor?','Kim':'Videoları bana kim seçiyor?','Ne olur':'Hep aynı tür videoyu izlersem ne olur?'},
+    pos:['ilgimizi çekebilecek videoları bulmamızı kolaylaştırır','geçmiş seçimlerimizden öğrenerek tahmin yapabilir','çok sayıda video arasından bize uygun olanları ayıklar'],
+    cau:['hep benzer videoların karşımıza çıkabileceğine','izleme bilgilerimizin toplandığına','ekran başında geçirdiğimiz süreye'],
+    ans:{
+      'Neden':A('Uygulama, daha önce izlediğin ve beğendiğin videolardan öğrenip nelerden hoşlandığını tahmin eder. Bu yüzden sana video önerir.','Bilişim ders kitabı',{src:'Teknoloji ansiklopedisi',t:'Öneri sistemleri, kullanıcının geçmişteki izleme ve beğeni bilgilerinden yararlanır.',rel:'ayni'},'dogru'),
+      'Nasıl':A('Öneri sistemi, senin izleme geçmişine ve senin gibi videoları izleyen diğer kişilerin seçimlerine bakarak tahmin yapar.','Sosyal medya paylaşımı',{src:'Bilişim ders kitabı',t:'Birçok öneri sistemi, benzer zevklere sahip kullanıcıların seçimlerinden de yararlanır.',rel:'ayni'},'dogru'),
+      'Ne zaman':A('Uygulamayı ilk açtığın andan itibaren, hiç video izlemesen bile en sevdiğin videoları kesin olarak bilir.','Reklam broşürü',{src:'Bilişim ders kitabı',t:'Öneri sistemleri, tahmin yapabilmek için izleme ve beğeni gibi verilere ihtiyaç duyar. Veri azsa öneriler isabetsiz olabilir.',rel:'farkli'},'yanlis','Öneri sistemi seni tanımak için izleme ve beğeni gibi verilere ihtiyaç duyar; veri azsa öneriler yanlış olabilir.'),
+      'Ne için':A('Bir kullanıcı yorumuna göre bu sistem, her gün yalnızca 5 video önermek için tasarlanmış.','Kullanıcı yorumu',NONE,'belirsiz'),
+      'Kim':A('Videoları sana uygulamanın çalışanlarından biri tek tek seçip gönderiyor.','Bir arkadaşım söyledi',{src:'Bilişim ders kitabı',t:'Öneriler çoğunlukla insanlar tarafından tek tek seçilmez. Yapay zekâ yazılımları öneriyi otomatik olarak üretir.',rel:'farkli'},'yanlis','Öneriler çoğunlukla yapay zekâ yazılımları tarafından otomatik olarak üretilir.'),
+      'Ne olur':A('Hep benzer videolar izlersen sana hep benzerlerini önerebilir. Bu yüzden farklı konulardaki videoları görmen zorlaşabilir.','Teknoloji dergisi',{src:'Bilişim ders kitabı',t:'Öneri sistemleri, kullanıcının geçmişine göre benzer içerikleri öne çıkarabilir.',rel:'ayni'},'dogru')
+    }
+  }
+};
+const ICON = {
+  sup:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="22" cy="26" r="16"/><circle cx="22" cy="26" r="6"/><circle cx="31" cy="15" r="1.8" fill="currentColor" stroke="none"/><rect x="38" y="30" width="7" height="9" rx="1.5"/></svg>',
+  ses:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><rect x="16" y="10" width="16" height="28" rx="6"/><circle cx="24" cy="19" r="3" fill="currentColor" stroke="none"/><path d="M9 18c-2 4-2 8 0 12M39 18c2 4 2 8 0 12M4 14c-3 6-3 14 0 20M44 14c3 6 3 14 0 20"/></svg>',
+  yuz:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><rect x="12" y="4" width="24" height="40" rx="5"/><circle cx="24" cy="23" r="6"/><circle cx="22" cy="22" r=".9" fill="currentColor"/><circle cx="26" cy="22" r=".9" fill="currentColor"/><path d="M16 14v-2h3M32 14v-2h-3M16 33v2h3M32 33v2h-3"/></svg>',
+  vid:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="40" height="24" rx="4"/><path d="M20 13l9 5-9 5z" fill="currentColor"/><rect x="4" y="35" width="11" height="8" rx="2"/><rect x="18.5" y="35" width="11" height="8" rx="2"/><rect x="33" y="35" width="11" height="8" rx="2"/></svg>'
+};
+const AV = '<svg class="av" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="17" width="4" height="8" rx="2" style="fill:var(--bot)"/><rect x="34" y="17" width="4" height="8" rx="2" style="fill:var(--bot)"/><path d="M20 11V6" style="stroke:var(--bot)" stroke-width="2.5" stroke-linecap="round"/><circle cx="20" cy="4.5" r="2.5" style="fill:var(--hi)"/><rect x="6" y="11" width="28" height="23" rx="8" style="fill:var(--bot)"/><circle cx="15" cy="22" r="3" style="fill:var(--on-bot)"/><circle cx="25" cy="22" r="3" style="fill:var(--on-bot)"/><path d="M16 29h8" style="stroke:var(--on-bot)" stroke-width="2" stroke-linecap="round"/></svg>';
+const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7"/></svg>';
+
+/* ---------- Durum ---------- */
+const blank = () => ({ phase:'start', name:'', step:1, scen:null, merak:null, qs:[], bag:[], log:[], checks:{},
+  concl:{ base:null, noBase:false, pos:null, cau:null }, startedAt:0, endedAt:0, draftWord:null, draft:'', nudged:{}, bagOpen:false });
+let S = blank();
+let busy = false, typing = false, runId = 0, renderedCount = 0;
+let transient = { err:'', bagNote:'', copied:false, copyFail:'', confirmReset:false };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const fmt = s => pad(Math.floor(s/60)) + ':' + pad(Math.floor(s%60));
+const cap = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
+const low = s => s.toLocaleLowerCase('tr');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const getAns = k => { const [sc,w] = k.split('|'); return SCEN[sc].ans[w]; };
+const keyOf = (sc,w) => sc + '|' + w;
+const wordOf = k => k.split('|')[1];
+
+/* ---------- Üst şerit ---------- */
+function renderHeader(){
+  const st = $('#stepper');
+  if(S.phase === 'start'){ st.innerHTML = ''; st.hidden = true; }
+  else {
+    st.hidden = false;
+    st.innerHTML = STEPS.map(([l,n]) => {
+      const cls = n < S.step ? 'done' : n === S.step ? 'cur' : '';
+      const m = n === S.step && STEP_MIN[n] ? ' · ~' + STEP_MIN[n] + ' dk' : '';
+      return `<li class="${cls}"${n===S.step?' aria-current="step"':''}><span class="n">${n < S.step ? CHECK : n}</span><span class="lbl">${l}${m}</span></li>`;
+    }).join('');
+  }
+  updateTimer();
+}
+function elapsed(){ return S.phase === 'play' ? ((S.endedAt || Date.now()) - S.startedAt) / 1000 : 0; }
+function updateTimer(){
+  const t = $('#timer'); if(!t) return;
+  const el = elapsed(), over = el > TOTAL, rem = Math.max(0, TOTAL - el);
+  t.className = 'timer' + (S.phase==='play' && !over && rem <= 120 ? ' low' : '') + (over ? ' over' : '');
+  t.innerHTML = `<small>${over ? 'SÜRE DOLDU' : 'KALAN SÜRE'}</small>${fmt(rem)}`;
+}
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+function hideToast(){ clearTimeout(toastTimer); const t = $('#toast'); if(t) t.hidden = true; }
+function tick(){
+  updateTimer();
+  if(S.phase !== 'play' || S.endedAt) return;
+  const e = elapsed(), n = S.nudged;
+  if(S.step <= 2 && e >= 240 && !n.a){ n.a = 1; toast('Süre ilerliyor. Bir soru sor ve kanıt toplamaya başla.'); }
+  else if(S.step === 3 && e >= 420 && !n.b){ n.b = 1; toast('İki kanıt yeterli. “Kanıtları sına” düğmesine basabilirsin.'); }
+  else if(S.step === 4 && e >= 570 && !n.c){ n.c = 1; toast('Süre azalıyor. Kalan kanıtları sına ve çıkarıma geç.'); }
+  else if(S.step === 5 && e >= 630 && !n.d){ n.d = 1; toast('Son dakika. Cümleni seç ve raporu hazırla.'); }
+}
+
+/* ---------- Görünümler ---------- */
+function startHTML(){
+  return `<div class="scroll"><div class="start">
+    <div>
+      <p class="tag">GÖREV DOSYASI · 11 DAKİKA</p>
+      <h2>Bir yapay zekâ asistanıyla konuş, söylediklerini sına.</h2>
+      <ol class="mission">
+        <li><div><b>Sor.</b> ZEKO’ya hazır sorulardan birini sor.</div></li>
+        <li><div><b>Sına.</b> Cevapları üç soruyla kontrol et: kaynak, ikinci kaynak, mantık.</div></li>
+        <li><div><b>Sonuç çıkar.</b> Doğruladığın bilgilerden bir çıkarım yaz.</div></li>
+      </ol>
+      <form id="startform" class="startform">
+        <label for="nameinput">Dedektif adın</label>
+        <input id="nameinput" maxlength="24" autocomplete="off" placeholder="Örneğin Elif" value="${esc(S.name)}">
+        <button class="primary" type="submit">Göreve başla</button>
+      </form>
+      <p class="fine">Bu sohbet ders için hazırlanmış bir simülasyondur. ZEKO’nun cevapları ve kaynaklar önceden yazılmıştır. Adın ve seçimlerin hiçbir yere gönderilmez.</p>
+    </div>
+    <div class="preview" aria-hidden="true">
+      <div class="row"><span class="av-wrap">${AV}</span><div class="bub">Merhaba dedektif! Ben ZEKO. Her cevabım doğru olmayabilir, dikkatli ol.</div></div>
+      <div class="row me"><div class="bub">Robot süpürge neden engellere çarpmıyor?</div></div>
+      <div class="row"><span class="av-wrap">${AV}</span><div class="bub ans"><span class="lbl">Kanıt</span><p>Çünkü üzerinde sensörler var…</p><div class="src"><span class="lbl">Kaynak</span><b>Bilişim ders kitabı</b></div></div></div>
+    </div>
+  </div></div>`;
+}
+
+function msgHTML(m, i){
+  const enter = i >= renderedCount ? ' enter' : '';
+  if(m.w === 'me') return `<div class="row me${enter}"><div class="bub">${esc(m.t)}</div></div>`;
+  if(m.k){
+    const a = getAns(m.k), inBag = S.bag.includes(m.k);
+    return `<div class="row${enter}">${AV}<div class="bub ans"><span class="lbl">Kanıt · ${esc(wordOf(m.k))}</span><p>${esc(m.t)}</p>
+      <div class="src"><span class="lbl">Kaynak</span><b>${esc(a.src)}</b></div>
+      <button class="addbtn" data-a="bag" data-k="${esc(m.k)}" aria-pressed="${inBag}">${inBag ? CHECK + ' Çantada, çıkar' : 'Kanıt çantasına ekle'}</button></div></div>`;
+  }
+  return `<div class="row${enter}">${AV}<div class="bub">${esc(m.t)}</div></div>`;
+}
+
+function composerHTML(){
+  if(!S.scen){
+    return `<span class="lbl">1 · Hangi konuyu merak ediyorsun?</span><div class="scen">` +
+      Object.keys(SCEN).map(k => `<button type="button" data-a="scen" data-v="${k}">${ICON[k]}<b>${esc(SCEN[k].name)}</b><span>${esc(SCEN[k].desc)}</span></button>`).join('') + `</div>`;
+  }
+  const sc = SCEN[S.scen];
+  if(S.merak === null){
+    return `<span class="lbl">1 · ${esc(sc.name)} hakkında neyi merak ediyorsun?</span><div class="opts">` +
+      sc.merak.map((m,i) => `<button type="button" data-a="merak" data-v="${i}">${esc(cap(m))}</button>`).join('') + `</div>`;
+  }
+  const asked = S.qs.map(q => q.w);
+  const ready = S.bag.length >= 2;
+  const verifyBtn = S.step >= 3 ? `<button type="button" class="primary" data-a="verify" ${ready ? '' : 'disabled'}>Kanıtları sına (${S.bag.length}) →</button>` : '';
+  return `<div class="qhead"><span class="lbl">${S.step === 2 ? '2 · ZEKO’ya sormak için bir soru seç' : '3 · Bir soru daha seç ya da kanıtları sına'}</span>${verifyBtn}</div>
+    <div class="qlist">${WORDS.map(x => { const done = asked.includes(x); return `<button type="button" class="qbtn" data-a="ask" data-v="${esc(x)}" ${done ? 'disabled' : ''}><span class="w">${esc(x)}</span><span class="t">${esc(sc.ex[x])}</span>${done ? '<span class="d">Soruldu</span>' : ''}</button>`; }).join('')}</div>
+    ${S.step >= 3 && !ready ? '<p class="help">Kanıt çantasına en az 2 cevap ekle.</p>' : ''}`;
+}
+
+function bagHTML(){
+  const sc = S.scen ? SCEN[S.scen] : null;
+  const slots = [0,1,2].map(i => {
+    const k = S.bag[i];
+    if(!k) return `<li class="slot">Boş yuva ${i+1}</li>`;
+    const a = getAns(k);
+    return `<li class="slot full"><div class="top2"><span>KANIT ${i+1} · ${esc(wordOf(k)).toUpperCase()}</span></div><p>${esc(a.t)}</p><div class="top2"><span>${esc(a.src)}</span><button type="button" data-a="bag" data-k="${esc(k)}">Çıkar</button></div></li>`;
+  }).join('');
+  return `<aside class="bag${S.bagOpen ? ' open' : ''}" aria-label="Kanıt çantası">
+    <button type="button" class="bag-toggle" data-a="togglebag" aria-expanded="${S.bagOpen}"><span>Kanıt çantası</span><span class="cnt">${S.bag.length}/3</span></button>
+    <div class="bag-body">
+      <dl class="fileinfo"><div><dt>Konu</dt><dd>${sc ? esc(sc.name) : 'Henüz seçilmedi'}</dd></div><div><dt>Merak ettiğim</dt><dd>${sc && S.merak !== null ? esc(cap(sc.merak[S.merak])) : 'Henüz seçilmedi'}</dd></div></dl>
+      <ol class="slots">${slots}</ol>
+      <p class="bagnote" role="status">${esc(transient.bagNote)}</p>
+    </div></aside>`;
+}
+
+function chatHTML(){
+  const msgs = S.log.map(msgHTML).join('') + (typing ? `<div class="row">${AV}<div class="bub"><span class="typing" aria-label="ZEKO yazıyor"><i></i><i></i><i></i></span></div></div>` : '');
+  return `<div class="chatview">
+    <section class="chat" aria-label="ZEKO ile sohbet">
+      <div class="msgs" role="log" aria-live="polite">${msgs}</div>
+      <div class="composer" ${busy ? 'inert' : ''}>${composerHTML()}</div>
+    </section>${bagHTML()}</div>`;
+}
+
+function seg(k, f, opts, cur, off){
+  return `<div class="seg" role="radiogroup">${opts.map(([v,l]) => `<button type="button" role="radio" aria-checked="${cur===v}" class="${cur===v ? 'on' : ''}" data-a="chk" data-k="${esc(k)}" data-f="${f}" data-v="${v}" ${off ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
+}
+const O_TRUST = [['evet','Güvenirim'],['hayir','Güvenmem'],['bilmem','Emin değilim']];
+const O_REL = [['ayni','Aynı şeyi söylüyor'],['farkli','Farklı söylüyor'],['yok','Hiçbir şey söylemiyor']];
+const O_LOGIC = [['evet','Mantıklı'],['hayir','Mantıksız'],['bilmem','Emin değilim']];
+
+function caseHTML(k, i){
+  const a = getAns(k), c = S.checks[k] || {}, sc = SCEN[k.split('|')[0]];
+  const done = !!c.stamp, right = done && c.stamp === a.truth;
+  const ready = c.trust && c.seen && c.rel && c.logic;
+  const sec = c.seen ? `<div class="second"><span class="lbl">İkinci kaynak</span><b>${esc(a.sec.src)}</b><p>${esc(a.sec.t)}</p></div>` : '';
+  let result = '';
+  if(done){
+    const why = a.truth === 'dogru' ? `${a.sec.src} da aynı şeyi söylüyor.` : a.truth === 'yanlis' ? `${a.sec.src} farklı söylüyor. Doğrusu: ${a.fix}` : 'Bu bilgiyi destekleyen ya da çürüten başka bir kaynak yok. Kanıt olmadan doğru ya da yanlış diyemeyiz.';
+    result = `<div class="result ${right ? 'good' : 'bad'}"><div class="stampwrap"><span class="stampbig ${VCLS[c.stamp]}">${VERD[c.stamp].toUpperCase()}</span><b>${right ? 'Kararın gerçek durumla uyuştu.' : 'Kararın gerçek durumla uyuşmadı.'}</b></div><p>Gerçek durum: <b>${VERD[a.truth]}</b>. ${esc(why)}</p></div>`;
+  }
+  return `<article class="case ${done ? (right ? 'ok' : 'no') : ''}" aria-label="Kanıt ${i+1}">
+    <div class="chead"><span class="k">KANIT ${i+1}</span><span class="lbl">${esc(wordOf(k))} · ${esc(sc.name)}</span></div>
+    <p class="claim">${esc(a.t)}</p>
+    <div class="q"><h3><span class="num">1</span>Kaynağı kim?</h3><p class="help" style="margin:0">Kaynak: <b>${esc(a.src)}</b>. Ona güvenir misin?</p>${seg(k,'trust',O_TRUST,c.trust,done)}</div>
+    <div class="q"><h3><span class="num">2</span>Başka kaynakta da var mı?</h3>
+      ${c.seen ? sec + `<p class="help" style="margin:0">İkinci kaynak ilk bilgiyle ne diyor?</p>` + seg(k,'rel',O_REL,c.rel,done) : `<div><button type="button" class="ghost" data-a="second" data-k="${esc(k)}">Başka kaynağa bak</button></div>`}</div>
+    <div class="q"><h3><span class="num">3</span>Mantıklı mı?</h3><p class="help" style="margin:0">Günlük hayatta bildiklerinle uyuşuyor mu?</p>${seg(k,'logic',O_LOGIC,c.logic,done)}</div>
+    ${done ? result : `<div class="q"><h3>Kararını ver</h3><div class="stamps">
+      ${['dogru','yanlis','belirsiz'].map(v => `<button type="button" class="stampbtn ${VCLS[v]}" data-a="stamp" data-k="${esc(k)}" data-v="${v}" ${ready ? '' : 'disabled'}>${VERD[v].toUpperCase()}</button>`).join('')}
+      </div>${ready ? '' : '<p class="help" style="margin:0">Damgayı basmak için önce üç soruyu cevapla.</p>'}</div>`}
+  </article>`;
+}
+
+function deskVerifyHTML(){
+  const all = S.bag.length && S.bag.every(k => S.checks[k] && S.checks[k].stamp);
+  const nDone = S.bag.filter(k => S.checks[k] && S.checks[k].stamp).length;
+  return `<div class="scroll"><div class="desk">
+    <div class="zeko">${AV}<div class="bub">Şimdi sıra sende, dedektif! Her kanıtı üç soruyla sına, sonra kararını damgala.
+      <ul class="qs3"><li>1 · Kaynağı kim?</li><li>2 · Başka kaynakta da var mı?</li><li>3 · Mantıklı mı?</li></ul></div></div>
+    ${S.bag.map(caseHTML).join('')}
+    <div class="deskfoot"><span class="help">${nDone}/${S.bag.length} kanıt sınandı</span>
+      <div class="stamps">${S.bag.length < 3 ? '<button type="button" class="ghost" data-a="backchat">Sohbete dön, kanıt ekle</button>' : ''}<button type="button" class="primary" data-a="conclude" ${all ? '' : 'disabled'}>Çıkarıma geç →</button></div></div>
+  </div></div>`;
+}
+
+function deskConcludeHTML(){
+  const sc = SCEN[S.scen], C = S.concl;
+  const good = S.bag.filter(k => S.checks[k] && S.checks[k].stamp === 'dogru');
+  let base = '';
+  if(good.length){
+    base = `<div class="group"><h3>Hangi kanıta dayanıyorsun?</h3><div class="base" role="radiogroup">${good.map(k => `<button type="button" role="radio" aria-checked="${C.base===k}" data-a="base" data-v="${esc(k)}"><b>Kanıt ${S.bag.indexOf(k)+1} · ${esc(wordOf(k))}</b><span>${esc(getAns(k).t)}</span></button>`).join('')}</div></div>`;
+  } else {
+    base = `<div class="panel"><h3>Doğru damgaladığın kanıt yok</h3><p class="help" style="margin:0">Çıkarım için doğruladığın bir bilgiye ihtiyacın var. Yeni bir kanıt toplayabilir ya da yine de devam edebilirsin.</p>
+      <div class="stamps">${S.bag.length < 3 ? '<button type="button" class="ghost" data-a="backchat">Sohbete dön, kanıt ekle</button>' : ''}${C.noBase ? '' : '<button type="button" class="ghost" data-a="nobase">Yine de devam et</button>'}</div></div>`;
+  }
+  const showBuilder = good.length || C.noBase;
+  const posT = C.pos !== null ? esc(sc.pos[C.pos]) : null, cauT = C.cau !== null ? esc(sc.cau[C.cau]) : null;
+  const builder = showBuilder ? `
+    <div class="sentence" aria-live="polite">Doğruladığımız bilgilere göre yapay zekâ <span class="slotw ${posT ? '' : 'empty'}">${posT || 'olumlu bir etki seç'}</span> ama <span class="slotw ${cauT ? '' : 'empty'}">${cauT || 'dikkat edilecek bir şey seç'}</span> dikkat etmeliyiz.</div>
+    <div class="group"><h3>Olumlu etki</h3><div class="chips">${sc.pos.map((t,i) => `<button type="button" class="chip" data-a="pos" data-v="${i}" aria-pressed="${C.pos===i}">${esc(cap(t))}</button>`).join('')}</div></div>
+    <div class="group"><h3>Dikkat etmem gereken</h3><div class="chips">${sc.cau.map((t,i) => `<button type="button" class="chip" data-a="cau" data-v="${i}" aria-pressed="${C.cau===i}">${esc(cap(t))}</button>`).join('')}</div></div>` : '';
+  const ok = showBuilder && C.pos !== null && C.cau !== null && (C.base || C.noBase);
+  return `<div class="scroll"><div class="desk">
+    <div class="zeko">${AV}<div class="bub">Şimdi çıkarım zamanı. Sadece doğruladığın bilgilere dayanarak cümleni tamamla.</div></div>
+    ${base}${builder}
+    <div class="deskfoot"><button type="button" class="ghost" data-a="backverify">← Kanıtlara dön</button><button type="button" class="primary" data-a="report" ${ok ? '' : 'disabled'}>Raporu hazırla →</button></div>
+  </div></div>`;
+}
+
+function reportData(){
+  const sc = SCEN[S.scen], C = S.concl;
+  const rows = S.bag.map((k,i) => { const a = getAns(k), c = S.checks[k]; return { n:i+1, w:wordOf(k), t:a.t, src:a.src, mine:c.stamp, truth:a.truth, ok:c.stamp === a.truth }; });
+  return { sc, rows, right: rows.filter(r => r.ok).length,
+    sentence: `Doğruladığımız bilgilere göre yapay zekâ ${sc.pos[C.pos]} ama ${sc.cau[C.cau]} dikkat etmeliyiz.`,
+    base: C.base ? 'Kanıt ' + (S.bag.indexOf(C.base)+1) : 'Yok (doğru damgalanmış kanıt yoktu)',
+    used: fmt(Math.min(elapsed(), 99*60)), date: new Date().toLocaleDateString('tr-TR') };
+}
+function reportText(){
+  const r = reportData(), L = [];
+  L.push('DEDEKTİF RAPORU · BTY.5.1.4', 'Dedektif: ' + (S.name || 'Dedektif'), 'Tarih: ' + r.date, 'Konu: ' + r.sc.name, 'Merak ettiğim: ' + cap(r.sc.merak[S.merak]), '');
+  L.push('Sorularım:'); S.qs.forEach((q,i) => L.push((i+1) + ') ' + q.t));
+  L.push('', 'Kanıtlar:');
+  r.rows.forEach(x => L.push(`${x.n}) [${x.w}] ${x.t} | Kaynak: ${x.src} | Kararım: ${VERD[x.mine]} | Gerçek: ${VERD[x.truth]}`));
+  L.push('', `Doğru karar: ${r.right}/${r.rows.length}`, 'Çıkarımım: ' + r.sentence, 'Dayandığım kanıt: ' + r.base, 'Süre: ' + r.used);
+  return L.join('\n');
+}
+function reportHTML(){
+  const r = reportData();
+  return `<div class="scroll"><div class="desk">
+    <div class="paper">
+      <div class="rhead"><div><p class="tag">DEDEKTİF RAPORU · DOSYA NO. BTY-5.1.4</p><h2>${esc(S.name || 'Dedektif')} raporunu tamamladı</h2></div><span class="stampbig ok">DOSYA KAPANDI</span></div>
+      <dl class="meta"><div><dt>Dedektif</dt><dd>${esc(S.name || 'Dedektif')}</dd></div><div><dt>Tarih</dt><dd>${r.date}</dd></div><div><dt>Konu</dt><dd>${esc(r.sc.name)}</dd></div><div><dt>Süre</dt><dd>${r.used}</dd></div><div><dt>Merak ettiğim</dt><dd>${esc(cap(r.sc.merak[S.merak]))}</dd></div></dl>
+      <h3>Sorularım</h3><ol>${S.qs.map(q => `<li>${esc(q.t)}</li>`).join('')}</ol>
+      <h3>Kanıtlarım</h3>
+      <div class="tablewrap"><table><thead><tr><th>#</th><th>Soru</th><th>Bilgi</th><th>Kaynak</th><th>Kararım</th><th>Gerçek</th></tr></thead><tbody>
+        ${r.rows.map(x => `<tr><td>${x.n}</td><td>${esc(x.w)}</td><td>${esc(x.t)}</td><td>${esc(x.src)}</td><td><span class="pill ${VCLS[x.mine]}">${VERD[x.mine]}</span></td><td><span class="pill ${VCLS[x.truth]}">${VERD[x.truth]}</span> <span class="pill ${x.ok ? 'ok' : 'no'}">${x.ok ? 'Uyuştu' : 'Uyuşmadı'}</span></td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="help" style="margin:0">Doğru karar: <b>${r.right}/${r.rows.length}</b></p>
+      <h3>Çıkarımım</h3>
+      <p class="concl">${esc(r.sentence)}</p>
+      <p class="help" style="margin:0">Dayandığım kanıt: <b>${esc(r.base)}</b></p>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" data-a="copy">${transient.copied ? 'Kopyalandı' : 'Raporu kopyala'}</button>
+      ${transient.confirmReset ? `<span class="confirm">Rapor silinir. Emin misin? <button type="button" class="primary" data-a="resetyes">Evet, baştan başla</button><button type="button" class="ghost" data-a="resetno">Vazgeç</button></span>` : `<button type="button" class="ghost" data-a="reset">Baştan başla</button>`}
+    </div>
+    ${transient.copyFail ? `<div><p class="help">Kopyalanamadı. Metni seçip Ctrl+C ile kopyalayabilirsin.</p><textarea id="copybox" class="copybox" readonly>${esc(transient.copyFail)}</textarea></div>` : ''}
+    <p class="fine">Ekranı öğretmenine göster ya da raporu kopyala. Bu sayfa seçimlerini hiçbir yere göndermez.</p>
+  </div></div>`;
+}
+
+/* ---------- Çizim ---------- */
+function focusId(el){ if(!el || !el.dataset || !el.dataset.a) return null; const d = el.dataset; return [d.a, d.k||'', d.f||'', d.v||'']; }
+function render(opt){
+  opt = opt || {};
+  const ae = document.activeElement;
+  const keepInput = ae && ae.id === 'qinput' ? { s: ae.selectionStart, e: ae.selectionEnd } : null;
+  const fid = focusId(ae);
+  const sc0 = document.querySelector('.msgs, .scroll');
+  const prev = sc0 ? sc0.scrollTop : 0;
+  renderHeader();
+  const v = $('#view');
+  v.innerHTML = S.phase === 'start' ? startHTML()
+    : S.step <= 3 ? chatHTML()
+    : S.step === 4 ? deskVerifyHTML()
+    : S.step === 5 ? deskConcludeHTML() : reportHTML();
+  const sc1 = document.querySelector('.msgs, .scroll');
+  if(sc1) sc1.scrollTop = opt.stick ? sc1.scrollHeight : opt.top ? 0 : prev;
+  renderedCount = S.log.length;
+  if(keepInput){ const i = $('#qinput'); if(i){ i.focus(); try{ i.setSelectionRange(keepInput.s, keepInput.e); }catch(_){} } }
+  else if(fid){
+    const all = document.querySelectorAll('[data-a]');
+    for(const el of all){ const f = focusId(el); if(f && f.join('\u0001') === fid.join('\u0001') && !el.disabled){ el.focus({preventScroll:true}); break; } }
+  }
+}
+function setStep(n){ S.step = n; hideToast(); render({ top:true }); }
+
+/* ---------- Konuşma akışı ---------- */
+async function botSay(t, extra, ms){
+  const id = runId; busy = true; typing = true; render({ stick:true });
+  await wait(ms || 800);
+  if(id !== runId) return;
+  typing = false; busy = false;
+  S.log.push(Object.assign({ w:'bot', t }, extra || {}));
+  render({ stick:true });
+}
+function meSay(t){ S.log.push({ w:'me', t }); }
+
+async function begin(){
+  S.name = (S.name || '').trim() || 'Dedektif';
+  S.phase = 'play'; S.step = 1; S.startedAt = Date.now();
+  render({ top:true });
+  await botSay(`Merhaba ${S.name}! Ben ZEKO, bir yapay zekâ asistanıyım. Sen dedektifsin, ben de sorularını cevaplarım. Ama dikkat: Her cevabım doğru olmayabilir. Hangi konuyu en çok merak ediyorsun?`, null, 600);
+}
+async function pickScen(k){
+  S.scen = k; meSay(`${SCEN[k].name} konusunu merak ediyorum.`); render({ stick:true });
+  await botSay(`${SCEN[k].name}, güzel seçim! Bu konuda özellikle neyi merak ediyorsun?`);
+}
+async function pickMerak(i){
+  S.merak = i; meSay(`Şunu merak ediyorum: ${SCEN[S.scen].merak[i]}.`); S.step = 2; render({ stick:true });
+  await botSay('Anladım. Şimdi bana bir soru sor. Aşağıdaki hazır sorulardan birini seç.');
+}
+async function ask(w){
+  if(S.qs.some(q => q.w === w)) return;
+  const text = SCEN[S.scen].ex[w];
+  S.qs.push({ w, t:text });
+  const first = S.step === 2;
+  if(S.step < 3) S.step = 3;
+  meSay(text); render({ stick:true });
+  const a = SCEN[S.scen].ans[w];
+  await botSay(a.t, { k:keyOf(S.scen, w) }, 1000);
+  if(first) await botSay('Cevabın altındaki kaynağa bak. Bilgiyi kanıt olarak saklamak istersen “Kanıt çantasına ekle” düğmesine bas.', null, 700);
+}
+function toggleBag(k){
+  const i = S.bag.indexOf(k);
+  if(i >= 0){ S.bag.splice(i,1); delete S.checks[k]; transient.bagNote = ''; }
+  else if(S.bag.length >= 3){ transient.bagNote = 'Çanta dolu. Önce bir kanıtı çıkar.'; setTimeout(() => { transient.bagNote = ''; render(); }, 3000); }
+  else { S.bag.push(k); transient.bagNote = ''; if(S.bag.length === 2 && !S.nudged.bag2){ S.nudged.bag2 = 1; render(); toast('İki kanıtın hazır. İstersen bir soru daha sor ya da “Kanıtları sına” düğmesine bas.'); return; } }
+  render();
+}
+function goVerify(){
+  if(S.bag.length < 2) return;
+  S.bag.forEach(k => { if(!S.checks[k]) S.checks[k] = { trust:null, seen:false, rel:null, logic:null, stamp:null }; });
+  setStep(4);
+}
+function backChat(){ S.step = 3; hideToast(); render({ stick:true }); }
+function setCheck(k,f,v){ const c = S.checks[k]; if(!c || c.stamp) return; c[f] = v; render(); }
+function seeSecond(k){ const c = S.checks[k]; if(!c) return; c.seen = true; render(); }
+function stamp(k,v){ const c = S.checks[k]; if(!c || c.stamp || !(c.trust && c.seen && c.rel && c.logic)) return; c.stamp = v; render(); }
+function conclude(){ if(S.bag.every(k => S.checks[k] && S.checks[k].stamp)){ S.concl.base = S.concl.base && S.checks[S.concl.base] && S.checks[S.concl.base].stamp === 'dogru' ? S.concl.base : null; setStep(5); } }
+function toReport(){ S.endedAt = Date.now(); setStep(6); updateTimer(); }
+async function copyReport(){
+  const txt = reportText();
+  try{ await Promise.race([navigator.clipboard.writeText(txt), wait(1500).then(() => { throw new Error('zaman aşımı'); })]); transient.copied = true; transient.copyFail = ''; setTimeout(() => { transient.copied = false; render(); }, 2000); }
+  catch(_){ transient.copyFail = txt; }
+  render();
+}
+function resetAll(){ runId++; busy = false; typing = false; renderedCount = 0; transient = { err:'', bagNote:'', copied:false, copyFail:'', confirmReset:false }; S = blank(); render({ top:true }); }
+
+/* ---------- Olaylar ---------- */
+const H = {
+  scen:b => pickScen(b.dataset.v),
+  merak:b => pickMerak(+b.dataset.v),
+  ask:b => ask(b.dataset.v),
+  bag:b => toggleBag(b.dataset.k),
+  togglebag:() => { S.bagOpen = !S.bagOpen; render(); },
+  verify:() => goVerify(),
+  chk:b => setCheck(b.dataset.k, b.dataset.f, b.dataset.v),
+  second:b => seeSecond(b.dataset.k),
+  stamp:b => stamp(b.dataset.k, b.dataset.v),
+  conclude:() => conclude(),
+  backchat:() => backChat(),
+  backverify:() => setStep(4),
+  nobase:() => { S.concl.noBase = true; render(); },
+  base:b => { S.concl.base = b.dataset.v; render(); },
+  pos:b => { S.concl.pos = +b.dataset.v; render(); },
+  cau:b => { S.concl.cau = +b.dataset.v; render(); },
+  report:() => toReport(),
+  copy:() => copyReport(),
+  reset:() => { transient.confirmReset = true; render(); },
+  resetno:() => { transient.confirmReset = false; render(); },
+  resetyes:() => resetAll()
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if(!b || b.disabled || busy) return;
+  const f = H[b.dataset.a]; if(f) f(b);
+});
+document.addEventListener('input', e => {
+  if(e.target.id === 'nameinput') S.name = e.target.value;
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if(e.target.id === 'startform') begin();
+});
+
+/* ---------- Başlat ---------- */
+function boot(d){
+  if(d && d.phase && Array.isArray(d.log) && typeof d.step === 'number') S = Object.assign(blank(), d);
+  renderedCount = S.log.length;
+  render({ stick:true });
+  setInterval(tick, 1000);
+}
+const hot = window.claude && window.claude.hot;
+if(hot && hot.snapshot) hot.snapshot(() => S);
+if(hot && hot.ready) hot.ready(boot); else boot(hot && hot.data ? hot.data : {});
+
+/* Sınama için */
+window.__dd = { SCEN, getAns };
+})();
+</script>
+</body>
+</html>
