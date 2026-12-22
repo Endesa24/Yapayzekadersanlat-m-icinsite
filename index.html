@@ -218,7 +218,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 .copybox{width:100%;min-height:150px;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--paper);font:500 13px/1.5 var(--f-mono)}
 .confirm{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:700}
 
-.toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);max-width:min(520px,calc(100% - 32px));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;box-shadow:var(--shadow);z-index:10}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);pointer-events:none;max-width:min(520px,calc(100% - 32px));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;box-shadow:var(--shadow);z-index:10}
 .toast[hidden]{display:none}
 
 @media (max-width:900px){
@@ -226,7 +226,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
   .brand{grid-area:1/1}
   .timer{grid-area:1/2;font-size:18px;padding:3px 10px}
   .steps{grid-area:2/1/3/3;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto}
-  .toast{top:112px}
+  .toast{bottom:12px}
   .steps li:not(.cur) .lbl{display:none}
   .steps li:not(.cur){padding-right:3px}
   .start{grid-template-columns:1fr}
@@ -239,6 +239,31 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
   .composer{max-height:52%}
   .sentence,.concl{font-size:20px}
   .rhead h2{font-size:24px}
+}
+
+/* Yönerge şeridi ve adım adım doğrulama */
+.leftcol{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
+.leftcol .chat{flex:1}
+.todo{display:flex;gap:14px;align-items:center;background:var(--hi);color:var(--on-hi);border:3px solid var(--ink);border-radius:16px;padding:12px 16px;box-shadow:var(--shadow)}
+.todo .n{flex:none;width:46px;height:46px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:700 22px var(--f-display)}
+.todo .lbl{color:inherit;opacity:.75;margin-bottom:5px}
+.todo .th{font:700 22px/1.15 var(--f-display);margin:0}
+.todo .tx{margin:4px 0 0;font-size:18px;font-weight:700;line-height:1.35}
+.desk .todo{position:sticky;top:0;z-index:5}
+.q .help{font-size:16px;color:var(--ink)}
+.q.now{border-top:0;background:var(--bot-soft);border-radius:12px;padding:12px;outline:3px solid var(--bot)}
+.case{scroll-margin-top:120px}
+.case.wait{opacity:.85;gap:10px}
+.case.wait .claim{margin:0}
+@media (prefers-reduced-motion:no-preference){
+  .primary.go:not(:disabled){animation:pulse 1.6s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,201,60,.9)}70%{box-shadow:0 0 0 12px rgba(255,201,60,0)}100%{box-shadow:0 0 0 0 rgba(255,201,60,0)}}
+}
+@media (max-width:900px){
+  .todo{padding:10px 12px;gap:10px}
+  .todo .n{width:38px;height:38px;font-size:18px}
+  .todo .th{font-size:18px}
+  .todo .tx{font-size:16px}
 }
 </style>
 </head>
@@ -340,9 +365,9 @@ const CHECK = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" strok
 
 /* ---------- Durum ---------- */
 const blank = () => ({ phase:'start', name:'', step:1, scen:null, merak:null, qs:[], bag:[], log:[], checks:{},
-  concl:{ base:null, noBase:false, pos:null, cau:null }, startedAt:0, endedAt:0, draftWord:null, draft:'', nudged:{}, bagOpen:false });
+  concl:{ base:null, noBase:false, pos:null, cau:null }, startedAt:0, endedAt:0, openCase:null, draftWord:null, draft:'', nudged:{}, bagOpen:false });
 let S = blank();
-let busy = false, typing = false, runId = 0, renderedCount = 0;
+let busy = false, typing = false, runId = 0, renderedCount = 0, lastAct = null;
 let transient = { err:'', bagNote:'', copied:false, copyFail:'', confirmReset:false };
 
 const $ = s => document.querySelector(s);
@@ -393,6 +418,45 @@ function tick(){
   else if(S.step === 5 && e >= 630 && !n.d){ n.d = 1; toast('Son dakika. Cümleni seç ve raporu hazırla.'); }
 }
 
+/* ---------- Yönerge şeridi ---------- */
+function T(n, head, text){
+  return `<div class="todo" role="status" aria-live="polite"><span class="n" aria-hidden="true">${n}</span><div><p class="lbl">Şimdi ne yapacağım? · Adım ${n} / 6</p><p class="th">${head}</p><p class="tx">${text}</p></div></div>`;
+}
+function actKey(){
+  const o = S.openCase;
+  if(o && S.bag.includes(o) && S.checks[o] && !S.checks[o].stamp) return o;
+  return S.bag.find(k => S.checks[k] && !S.checks[k].stamp) || null;
+}
+function todoHTML(){
+  if(S.step <= 3){
+    if(!S.scen) return T(1,'Bir konu seç','Aşağıdaki kutulardan birine tıkla.');
+    if(S.merak === null) return T(1,'Merak ettiğin şeyi seç','Aşağıdaki seçeneklerden birine tıkla.');
+    if(S.step === 2) return T(2,'ZEKO’ya bir soru sor','Aşağıdaki sorulardan birine tıkla. ZEKO sana cevap verecek.');
+    const n = S.bag.length;
+    if(n < 2) return T(3,'Kanıt topla',`ZEKO’nun cevabının altındaki <b>“Kanıt çantasına ekle”</b> düğmesine bas. En az 2 kanıt gerekli. Çantanda şimdi <b>${n}/3</b> var.`);
+    return T(3,'Kanıtları sına',`Harika, ${n} kanıtın var! Şimdi <b>“Kanıtları sına”</b> düğmesine bas. İstersen önce bir soru daha sorabilirsin.`);
+  }
+  if(S.step === 4){
+    const k = actKey();
+    if(!k) return T(4,'Hepsini sınadın','<b>“Çıkarıma geç”</b> düğmesine bas.');
+    const c = S.checks[k], i = S.bag.indexOf(k) + 1, h = `${i}. kanıtı sına`;
+    if(!c.trust) return T(4,h,'<b>1. soru:</b> Kaynağı kim? Ona güvenir misin? Bir seçeneğe tıkla.');
+    if(!c.seen) return T(4,h,'<b>2. soru:</b> <b>“Başka kaynağa bak”</b> düğmesine bas.');
+    if(!c.rel) return T(4,h,'<b>2. soru:</b> İkinci kaynak ne diyor? Bir seçeneğe tıkla.');
+    if(!c.logic) return T(4,h,'<b>3. soru:</b> Bu bilgi mantıklı mı? Bir seçeneğe tıkla.');
+    return T(4,h,'Kararını ver: <b>DOĞRU</b>, <b>YANLIŞ</b> ya da <b>EMİN DEĞİLİZ</b> damgasına bas.');
+  }
+  if(S.step === 5){
+    const C = S.concl, good = S.bag.filter(k => S.checks[k] && S.checks[k].stamp === 'dogru');
+    if(good.length && !C.base) return T(5,'Sonuç çıkar','Önce doğru damgaladığın bir kanıt seç.');
+    if(!good.length && !C.noBase) return T(5,'Sonuç çıkar','Doğru damgalı kanıtın yok. Aşağıdaki düğmelerden birini seç.');
+    if(C.pos === null) return T(5,'Sonuç çıkar','<b>Olumlu etki</b> kutularından birini seç.');
+    if(C.cau === null) return T(5,'Sonuç çıkar','<b>Dikkat etmem gereken</b> kutularından birini seç.');
+    return T(5,'Cümlen hazır','<b>“Raporu hazırla”</b> düğmesine bas.');
+  }
+  return T(6,'Görev tamam','Ekranı öğretmenine göster. İstersen raporu kopyala.');
+}
+
 /* ---------- Görünümler ---------- */
 function startHTML(){
   return `<div class="scroll"><div class="start">
@@ -407,7 +471,7 @@ function startHTML(){
       <form id="startform" class="startform">
         <label for="nameinput">Dedektif adın</label>
         <input id="nameinput" maxlength="24" autocomplete="off" placeholder="Örneğin Elif" value="${esc(S.name)}">
-        <button class="primary" type="submit">Göreve başla</button>
+        <button class="primary go" type="submit">Göreve başla</button>
       </form>
       <p class="fine">Bu sohbet ders için hazırlanmış bir simülasyondur. ZEKO’nun cevapları ve kaynaklar önceden yazılmıştır. Adın ve seçimlerin hiçbir yere gönderilmez.</p>
     </div>
@@ -443,10 +507,10 @@ function composerHTML(){
   }
   const asked = S.qs.map(q => q.w);
   const ready = S.bag.length >= 2;
-  const verifyBtn = S.step >= 3 ? `<button type="button" class="primary" data-a="verify" ${ready ? '' : 'disabled'}>Kanıtları sına (${S.bag.length}) →</button>` : '';
+  const verifyBtn = S.step >= 3 ? `<button type="button" class="primary${ready ? ' go' : ''}" data-a="verify" ${ready ? '' : 'disabled'}>Kanıtları sına (${S.bag.length}) →</button>` : '';
   return `<div class="qhead"><span class="lbl">${S.step === 2 ? '2 · ZEKO’ya sormak için bir soru seç' : '3 · Bir soru daha seç ya da kanıtları sına'}</span>${verifyBtn}</div>
     <div class="qlist">${WORDS.map(x => { const done = asked.includes(x); return `<button type="button" class="qbtn" data-a="ask" data-v="${esc(x)}" ${done ? 'disabled' : ''}><span class="w">${esc(x)}</span><span class="t">${esc(sc.ex[x])}</span>${done ? '<span class="d">Soruldu</span>' : ''}</button>`; }).join('')}</div>
-    ${S.step >= 3 && !ready ? '<p class="help">Kanıt çantasına en az 2 cevap ekle.</p>' : ''}`;
+    `;
 }
 
 function bagHTML(){
@@ -460,6 +524,7 @@ function bagHTML(){
   return `<aside class="bag${S.bagOpen ? ' open' : ''}" aria-label="Kanıt çantası">
     <button type="button" class="bag-toggle" data-a="togglebag" aria-expanded="${S.bagOpen}"><span>Kanıt çantası</span><span class="cnt">${S.bag.length}/3</span></button>
     <div class="bag-body">
+      <p class="help">Sakladığın cevaplar burada durur. Sonra bunları sınayacaksın.</p>
       <dl class="fileinfo"><div><dt>Konu</dt><dd>${sc ? esc(sc.name) : 'Henüz seçilmedi'}</dd></div><div><dt>Merak ettiğim</dt><dd>${sc && S.merak !== null ? esc(cap(sc.merak[S.merak])) : 'Henüz seçilmedi'}</dd></div></dl>
       <ol class="slots">${slots}</ol>
       <p class="bagnote" role="status">${esc(transient.bagNote)}</p>
@@ -468,11 +533,11 @@ function bagHTML(){
 
 function chatHTML(){
   const msgs = S.log.map(msgHTML).join('') + (typing ? `<div class="row">${AV}<div class="bub"><span class="typing" aria-label="ZEKO yazıyor"><i></i><i></i><i></i></span></div></div>` : '');
-  return `<div class="chatview">
+  return `<div class="chatview"><div class="leftcol">${todoHTML()}
     <section class="chat" aria-label="ZEKO ile sohbet">
       <div class="msgs" role="log" aria-live="polite">${msgs}</div>
       <div class="composer" ${busy ? 'inert' : ''}>${composerHTML()}</div>
-    </section>${bagHTML()}</div>`;
+    </section></div>${bagHTML()}</div>`;
 }
 
 function seg(k, f, opts, cur, off){
@@ -482,38 +547,39 @@ const O_TRUST = [['evet','Güvenirim'],['hayir','Güvenmem'],['bilmem','Emin de�
 const O_REL = [['ayni','Aynı şeyi söylüyor'],['farkli','Farklı söylüyor'],['yok','Hiçbir şey söylemiyor']];
 const O_LOGIC = [['evet','Mantıklı'],['hayir','Mantıksız'],['bilmem','Emin değilim']];
 
-function caseHTML(k, i){
+function caseHTML(k, i, act){
   const a = getAns(k), c = S.checks[k] || {}, sc = SCEN[k.split('|')[0]];
   const done = !!c.stamp, right = done && c.stamp === a.truth;
-  const ready = c.trust && c.seen && c.rel && c.logic;
-  const sec = c.seen ? `<div class="second"><span class="lbl">İkinci kaynak</span><b>${esc(a.sec.src)}</b><p>${esc(a.sec.t)}</p></div>` : '';
-  let result = '';
+  const head = `<div class="chead"><span class="k">KANIT ${i+1}</span><span class="lbl">${esc(wordOf(k))} · ${esc(sc.name)}</span></div><p class="claim">${esc(a.t)}</p>`;
+  if(!done && !act) return `<article class="case wait" aria-label="Kanıt ${i+1}">${head}<div class="stamps"><button type="button" class="ghost" data-a="opencase" data-k="${esc(k)}">Bu kanıtı şimdi sına</button><span class="help">Sırası gelince açılır.</span></div></article>`;
   if(done){
     const why = a.truth === 'dogru' ? `${a.sec.src} da aynı şeyi söylüyor.` : a.truth === 'yanlis' ? `${a.sec.src} farklı söylüyor. Doğrusu: ${a.fix}` : 'Bu bilgiyi destekleyen ya da çürüten başka bir kaynak yok. Kanıt olmadan doğru ya da yanlış diyemeyiz.';
-    result = `<div class="result ${right ? 'good' : 'bad'}"><div class="stampwrap"><span class="stampbig ${VCLS[c.stamp]}">${VERD[c.stamp].toUpperCase()}</span><b>${right ? 'Kararın gerçek durumla uyuştu.' : 'Kararın gerçek durumla uyuşmadı.'}</b></div><p>Gerçek durum: <b>${VERD[a.truth]}</b>. ${esc(why)}</p></div>`;
+    return `<article class="case ${right ? 'ok' : 'no'}" aria-label="Kanıt ${i+1}">${head}
+      <div class="result ${right ? 'good' : 'bad'}"><div class="stampwrap"><span class="stampbig ${VCLS[c.stamp]}">${VERD[c.stamp].toUpperCase()}</span><b>${right ? 'Kararın gerçek durumla uyuştu.' : 'Kararın gerçek durumla uyuşmadı.'}</b></div><p>Gerçek durum: <b>${VERD[a.truth]}</b>. ${esc(why)}</p></div></article>`;
   }
-  return `<article class="case ${done ? (right ? 'ok' : 'no') : ''}" aria-label="Kanıt ${i+1}">
-    <div class="chead"><span class="k">KANIT ${i+1}</span><span class="lbl">${esc(wordOf(k))} · ${esc(sc.name)}</span></div>
-    <p class="claim">${esc(a.t)}</p>
-    <div class="q"><h3><span class="num">1</span>Kaynağı kim?</h3><p class="help" style="margin:0">Kaynak: <b>${esc(a.src)}</b>. Ona güvenir misin?</p>${seg(k,'trust',O_TRUST,c.trust,done)}</div>
-    <div class="q"><h3><span class="num">2</span>Başka kaynakta da var mı?</h3>
-      ${c.seen ? sec + `<p class="help" style="margin:0">İkinci kaynak ilk bilgiyle ne diyor?</p>` + seg(k,'rel',O_REL,c.rel,done) : `<div><button type="button" class="ghost" data-a="second" data-k="${esc(k)}">Başka kaynağa bak</button></div>`}</div>
-    <div class="q"><h3><span class="num">3</span>Mantıklı mı?</h3><p class="help" style="margin:0">Günlük hayatta bildiklerinle uyuşuyor mu?</p>${seg(k,'logic',O_LOGIC,c.logic,done)}</div>
-    ${done ? result : `<div class="q"><h3>Kararını ver</h3><div class="stamps">
-      ${['dogru','yanlis','belirsiz'].map(v => `<button type="button" class="stampbtn ${VCLS[v]}" data-a="stamp" data-k="${esc(k)}" data-v="${v}" ${ready ? '' : 'disabled'}>${VERD[v].toUpperCase()}</button>`).join('')}
-      </div>${ready ? '' : '<p class="help" style="margin:0">Damgayı basmak için önce üç soruyu cevapla.</p>'}</div>`}
-  </article>`;
+  const ready = c.trust && c.seen && c.rel && c.logic;
+  const now = n => (n === 1 && !c.trust) || (n === 2 && !c.rel) || (n === 3 && !c.logic) ? ' now' : '';
+  const sec = c.seen ? `<div class="second"><span class="lbl">İkinci kaynak</span><b>${esc(a.sec.src)}</b><p>${esc(a.sec.t)}</p></div>` : '';
+  const q1 = `<div class="q${now(1)}"><h3><span class="num">1</span>Kaynağı kim?</h3><p class="help" style="margin:0">Bu bilgi şuradan geldi: <b>${esc(a.src)}</b>. Kaynak, bilginin nereden geldiğidir. Ona güvenir misin?</p>${seg(k,'trust',O_TRUST,c.trust,false)}</div>`;
+  const q2 = c.trust ? `<div class="q${now(2)}"><h3><span class="num">2</span>Başka kaynakta da var mı?</h3>
+      ${c.seen ? sec + `<p class="help" style="margin:0">İkinci kaynak, ilk bilgiyle ne diyor?</p>` + seg(k,'rel',O_REL,c.rel,false) : `<div><button type="button" class="primary go" data-a="second" data-k="${esc(k)}">Başka kaynağa bak →</button></div>`}</div>` : '';
+  const q3 = c.rel ? `<div class="q${now(3)}"><h3><span class="num">3</span>Mantıklı mı?</h3><p class="help" style="margin:0">Günlük hayatta bildiklerinle uyuşuyor mu?</p>${seg(k,'logic',O_LOGIC,c.logic,false)}</div>` : '';
+  const dec = ready ? `<div class="q now"><h3>Kararını ver</h3><p class="help" style="margin:0">Üç soruya göre bu bilgi nasıl?</p><div class="stamps">
+      ${['dogru','yanlis','belirsiz'].map(v => `<button type="button" class="stampbtn ${VCLS[v]}" data-a="stamp" data-k="${esc(k)}" data-v="${v}">${VERD[v].toUpperCase()}</button>`).join('')}
+      </div></div>` : '';
+  return `<article class="case act" aria-label="Kanıt ${i+1}">${head}${q1}${q2}${q3}${dec}</article>`;
 }
 
 function deskVerifyHTML(){
   const all = S.bag.length && S.bag.every(k => S.checks[k] && S.checks[k].stamp);
   const nDone = S.bag.filter(k => S.checks[k] && S.checks[k].stamp).length;
-  return `<div class="scroll"><div class="desk">
+  const act = actKey();
+  return `<div class="scroll"><div class="desk">${todoHTML()}
     <div class="zeko">${AV}<div class="bub">Şimdi sıra sende, dedektif! Her kanıtı üç soruyla sına, sonra kararını damgala.
       <ul class="qs3"><li>1 · Kaynağı kim?</li><li>2 · Başka kaynakta da var mı?</li><li>3 · Mantıklı mı?</li></ul></div></div>
-    ${S.bag.map(caseHTML).join('')}
+    ${S.bag.map((k,i) => caseHTML(k,i,k === act)).join('')}
     <div class="deskfoot"><span class="help">${nDone}/${S.bag.length} kanıt sınandı</span>
-      <div class="stamps">${S.bag.length < 3 ? '<button type="button" class="ghost" data-a="backchat">Sohbete dön, kanıt ekle</button>' : ''}<button type="button" class="primary" data-a="conclude" ${all ? '' : 'disabled'}>Çıkarıma geç →</button></div></div>
+      <div class="stamps">${S.bag.length < 3 ? '<button type="button" class="ghost" data-a="backchat">Sohbete dön, kanıt ekle</button>' : ''}<button type="button" class="primary${all ? ' go' : ''}" data-a="conclude" ${all ? '' : 'disabled'}>Çıkarıma geç →</button></div></div>
   </div></div>`;
 }
 
@@ -534,10 +600,10 @@ function deskConcludeHTML(){
     <div class="group"><h3>Olumlu etki</h3><div class="chips">${sc.pos.map((t,i) => `<button type="button" class="chip" data-a="pos" data-v="${i}" aria-pressed="${C.pos===i}">${esc(cap(t))}</button>`).join('')}</div></div>
     <div class="group"><h3>Dikkat etmem gereken</h3><div class="chips">${sc.cau.map((t,i) => `<button type="button" class="chip" data-a="cau" data-v="${i}" aria-pressed="${C.cau===i}">${esc(cap(t))}</button>`).join('')}</div></div>` : '';
   const ok = showBuilder && C.pos !== null && C.cau !== null && (C.base || C.noBase);
-  return `<div class="scroll"><div class="desk">
+  return `<div class="scroll"><div class="desk">${todoHTML()}
     <div class="zeko">${AV}<div class="bub">Şimdi çıkarım zamanı. Sadece doğruladığın bilgilere dayanarak cümleni tamamla.</div></div>
     ${base}${builder}
-    <div class="deskfoot"><button type="button" class="ghost" data-a="backverify">← Kanıtlara dön</button><button type="button" class="primary" data-a="report" ${ok ? '' : 'disabled'}>Raporu hazırla →</button></div>
+    <div class="deskfoot"><button type="button" class="ghost" data-a="backverify">← Kanıtlara dön</button><button type="button" class="primary${ok ? ' go' : ''}" data-a="report" ${ok ? '' : 'disabled'}>Raporu hazırla →</button></div>
   </div></div>`;
 }
 
@@ -560,7 +626,7 @@ function reportText(){
 }
 function reportHTML(){
   const r = reportData();
-  return `<div class="scroll"><div class="desk">
+  return `<div class="scroll"><div class="desk">${todoHTML()}
     <div class="paper">
       <div class="rhead"><div><p class="tag">DEDEKTİF RAPORU · DOSYA NO. BTY-5.1.4</p><h2>${esc(S.name || 'Dedektif')} raporunu tamamladı</h2></div><span class="stampbig ok">DOSYA KAPANDI</span></div>
       <dl class="meta"><div><dt>Dedektif</dt><dd>${esc(S.name || 'Dedektif')}</dd></div><div><dt>Tarih</dt><dd>${r.date}</dd></div><div><dt>Konu</dt><dd>${esc(r.sc.name)}</dd></div><div><dt>Süre</dt><dd>${r.used}</dd></div><div><dt>Merak ettiğim</dt><dd>${esc(cap(r.sc.merak[S.merak]))}</dd></div></dl>
@@ -601,6 +667,10 @@ function render(opt){
   const sc1 = document.querySelector('.msgs, .scroll');
   if(sc1) sc1.scrollTop = opt.stick ? sc1.scrollHeight : opt.top ? 0 : prev;
   renderedCount = S.log.length;
+  if(S.phase === 'play' && S.step === 4){
+    const ak = actKey();
+    if(ak !== lastAct){ lastAct = ak; const el = document.querySelector('.case.act'); if(el && !opt.top) setTimeout(() => el.scrollIntoView({ block:'start' }), 60); }
+  } else lastAct = null;
   if(keepInput){ const i = $('#qinput'); if(i){ i.focus(); try{ i.setSelectionRange(keepInput.s, keepInput.e); }catch(_){} } }
   else if(fid){
     const all = document.querySelectorAll('[data-a]');
@@ -643,13 +713,13 @@ async function ask(w){
   meSay(text); render({ stick:true });
   const a = SCEN[S.scen].ans[w];
   await botSay(a.t, { k:keyOf(S.scen, w) }, 1000);
-  if(first) await botSay('Cevabın altındaki kaynağa bak. Bilgiyi kanıt olarak saklamak istersen “Kanıt çantasına ekle” düğmesine bas.', null, 700);
+  if(first) await botSay('Cevabın altında kaynak yazıyor. Kaynak, bilginin nereden geldiğidir. İşine yarayan cevapları “Kanıt çantasına ekle” düğmesiyle sakla. En az 2 kanıt topla.', null, 700);
 }
 function toggleBag(k){
   const i = S.bag.indexOf(k);
   if(i >= 0){ S.bag.splice(i,1); delete S.checks[k]; transient.bagNote = ''; }
   else if(S.bag.length >= 3){ transient.bagNote = 'Çanta dolu. Önce bir kanıtı çıkar.'; setTimeout(() => { transient.bagNote = ''; render(); }, 3000); }
-  else { S.bag.push(k); transient.bagNote = ''; if(S.bag.length === 2 && !S.nudged.bag2){ S.nudged.bag2 = 1; render(); toast('İki kanıtın hazır. İstersen bir soru daha sor ya da “Kanıtları sına” düğmesine bas.'); return; } }
+  else { S.bag.push(k); transient.bagNote = '';  }
   render();
 }
 function goVerify(){
@@ -660,7 +730,7 @@ function goVerify(){
 function backChat(){ S.step = 3; hideToast(); render({ stick:true }); }
 function setCheck(k,f,v){ const c = S.checks[k]; if(!c || c.stamp) return; c[f] = v; render(); }
 function seeSecond(k){ const c = S.checks[k]; if(!c) return; c.seen = true; render(); }
-function stamp(k,v){ const c = S.checks[k]; if(!c || c.stamp || !(c.trust && c.seen && c.rel && c.logic)) return; c.stamp = v; render(); }
+function stamp(k,v){ const c = S.checks[k]; if(!c || c.stamp || !(c.trust && c.seen && c.rel && c.logic)) return; c.stamp = v; S.openCase = null; render(); }
 function conclude(){ if(S.bag.every(k => S.checks[k] && S.checks[k].stamp)){ S.concl.base = S.concl.base && S.checks[S.concl.base] && S.checks[S.concl.base].stamp === 'dogru' ? S.concl.base : null; setStep(5); } }
 function toReport(){ S.endedAt = Date.now(); setStep(6); updateTimer(); }
 async function copyReport(){
@@ -682,6 +752,7 @@ const H = {
   chk:b => setCheck(b.dataset.k, b.dataset.f, b.dataset.v),
   second:b => seeSecond(b.dataset.k),
   stamp:b => stamp(b.dataset.k, b.dataset.v),
+  opencase:b => { S.openCase = b.dataset.k; render(); },
   conclude:() => conclude(),
   backchat:() => backChat(),
   backverify:() => setStep(4),
